@@ -1,6 +1,6 @@
 import { parseTripData } from "~/lib/utlis";
 import { database, appwriteConfig } from "./client";
-
+import { Query } from "appwrite";
 interface Document {
     [key: string]: any;
 }
@@ -159,4 +159,27 @@ export const getTripsByTravelStyle = async () => {
         count: Number(count),
         travelStyle,
     }));
+};
+
+export const getTripCountsByUser = async (): Promise<Record<string, number>> => {
+  const counts: Record<string, number> = {};
+  const limit = 100;
+  let offset = 0;
+
+  while (true) {
+    const { documents } = await database.listDocuments(
+      appwriteConfig.databaseId,
+      appwriteConfig.tripCollectionId,
+      [Query.select(["userId"]), Query.limit(limit), Query.offset(offset)]
+    );
+
+    for (const trip of documents) {
+      counts[trip.userId] = (counts[trip.userId] ?? 0) + 1;
+    }
+
+    if (documents.length < limit) break;
+    offset += limit;
+  }
+
+  return counts;
 };

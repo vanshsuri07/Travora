@@ -152,16 +152,38 @@ export const updateUserWishlist = async (userId: string, wishlist: string[]) => 
     }
 };
 
+export const getExistingBooking = async (tripId: string, userId: string) => {
+    try {
+        const { documents, total } = await database.listDocuments(
+            appwriteConfig.databaseId,
+            appwriteConfig.bookingCollectionId,
+            [
+                Query.equal('tripId', tripId),
+                Query.equal('userId', userId),
+                Query.limit(1),
+            ]
+        );
+        return total > 0 ? documents[0] : null;
+    } catch (error) {
+        logger.error('Error checking existing booking:', error);
+        return null;
+    }
+};
+
 export const createBooking = async (tripId: string, userId: string) => {
     try {
+        // Idempotency guard — webhook and success page may both attempt this
+        const existing = await getExistingBooking(tripId, userId);
+        if (existing) {
+            logger.log('Booking already exists, skipping duplicate creation');
+            return existing;
+        }
+
         const booking = await database.createDocument(
             appwriteConfig.databaseId,
             appwriteConfig.bookingCollectionId,
             ID.unique(),
-            {
-                tripId,
-                userId,
-            }
+            { tripId, userId }
         );
         return booking;
     } catch (error) {

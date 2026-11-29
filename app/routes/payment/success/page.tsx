@@ -66,14 +66,21 @@ const PaymentSuccessPage = () => {
                 const userId = (user as any).$id;
                 logger.log('User retrieved successfully');
 
-                // Create the booking
+                // Fallback booking creation.
+                // The Stripe webhook (webhook.tsx) is the primary path and may have
+                // already written this record. createBooking is idempotent — it
+                // checks for an existing booking before inserting, so calling it
+                // here is safe regardless of webhook timing.
                 const booking = await createBooking(tripId, userId);
-                logger.log('Booking created successfully');
+                if (!booking) {
+                    throw new Error('Booking record could not be created. Please contact support with your payment reference.');
+                }
+                logger.log('Booking confirmed');
                 
                 setBookingStatus('success');
             } catch (error: any) {
-                logger.error('Failed to create booking:', error);
-                setErrorMessage(error.message || 'Failed to create booking');
+                logger.error('Failed to confirm booking:', error);
+                setErrorMessage(error.message || 'Failed to confirm booking');
                 setBookingStatus('error');
             }
         };

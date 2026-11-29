@@ -10,7 +10,7 @@ type UserDoc = Models.Document & {
   joinedAt?: string;
   status?: "user" | "admin";
   imageUrl?: string;
-  itineraryCount?: number;
+  accountId?: string;
 };
 
 export const getExistingUser = async (id: string) => {
@@ -236,6 +236,7 @@ export const getAllUsers = async (limit: number, offset: number) => {
       joinedAt: doc.joinedAt ?? doc.$createdAt,
       status: doc.status ?? "user",
       imageUrl: doc.imageUrl ?? "/assets/images/david.webp", // any placeholder you have
+      accountId: doc.accountId ?? "",
     }));
 
     return { users, total };

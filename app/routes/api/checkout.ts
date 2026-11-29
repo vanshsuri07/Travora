@@ -5,7 +5,14 @@ import { logger } from "~/lib/logger";
 export const action = async (args: ActionFunctionArgs) => {
   try {
     const formData = await args.request.json();
-    const { name, description, images, price, tripId } = formData;
+    const { name, description, images, price, tripId, userId } = formData;
+
+    if (!userId) {
+      return new Response(
+        JSON.stringify({ error: "userId is required to create a booking" }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
 
     const amount = Math.round(
       Number(price.toString().replace(/[^0-9.]/g, "")) * 100
@@ -18,9 +25,6 @@ export const action = async (args: ActionFunctionArgs) => {
     // ✅ Get the base URL from the request
     const url = new URL(args.request.url);
     const baseUrl = `${url.protocol}//${url.host}`;
-
-    // Or use origin directly
-    // const baseUrl = url.origin;
 
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
@@ -37,7 +41,9 @@ export const action = async (args: ActionFunctionArgs) => {
       mode: "payment",
       success_url: `${baseUrl}/payment/success?tripId=${tripId}`,
       cancel_url: `${baseUrl}/payment/cancel`,
-      metadata: { tripId },
+      // tripId and userId are both stored here so the webhook can create
+      // the booking record reliably, even if the browser never loads /payment/success
+      metadata: { tripId, userId },
     });
 
     return Response.json({ sessionId: session.id });

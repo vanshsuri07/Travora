@@ -4,5 +4,5 @@ export interface UserData {
   joinedAt: string;
   status: 'user' | 'admin';
   imageUrl: string;
-  itineraryCount?: number;
+  accountId: string;
 }

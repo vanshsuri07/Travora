@@ -8,6 +8,7 @@ export default [
 
   route("api/create-trip", "routes/api/create-trip.ts"),
   route("api/checkout", "routes/api/checkout.ts"),
+  route("api/webhook", "routes/webhook.tsx"),
 
   // ----------------------------
   // PAYMENT ROUTES

@@ -1,4 +1,3 @@
-// Create this file: routes/webhook.tsx
 import type { ActionFunctionArgs } from "react-router";
 import { stripe } from "~/lib/stripe";
 import { createBooking } from "~/appwrite/trips";
@@ -21,11 +20,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     let event;
     try {
-      // Verify webhook signature (you'll need to set STRIPE_WEBHOOK_SECRET)
       event = stripe.webhooks.constructEvent(
         body,
         signature,
-        process.env.STRIPE_WEBHOOK_SECRET || ""
+        process.env.STRIPE_WEBHOOK_SECRET!
       );
     } catch (err: any) {
       logger.error("Webhook signature verification failed:", err.message);
@@ -34,33 +32,48 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     logger.log("Webhook received:", event.type);
 
-    // Handle the checkout.session.completed event
+    // PRIMARY booking creation path.
+    // This fires server-side the moment Stripe confirms payment, regardless
+    // of whether the user's browser ever reaches /payment/success.
     if (event.type === "checkout.session.completed") {
       const session = event.data.object as any;
-      
-      logger.log("Checkout completed for session");
-      logger.log("Trip ID from metadata present:", !!session.metadata?.tripId);
-      
-      // Here you can create the booking in your database
-      if (session.metadata?.tripId && session.customer_details?.email) {
-        try {
-          // You might need to get user by email or handle this differently
-          logger.log("Creating booking for trip");
-          // await createBooking(session.metadata.tripId, userId);
-        } catch (bookingError) {
-          logger.error("Failed to create booking:", bookingError);
+
+      const { tripId, userId } = session.metadata ?? {};
+
+      if (!tripId || !userId) {
+        logger.error(
+          "Webhook: missing tripId or userId in session metadata — cannot create booking",
+          { tripId, userId }
+        );
+        // Return 200 so Stripe does not keep retrying; this is a data error, not transient
+        return new Response("OK", { status: 200 });
+      }
+
+      logger.log("Webhook: creating booking via server-side handler");
+
+      try {
+        // createBooking is idempotent — if the success page already wrote
+        // the record first it will find it and skip the duplicate write.
+        const booking = await createBooking(tripId, userId);
+
+        if (booking) {
+          logger.log("Webhook: booking created (or already existed)");
+        } else {
+          logger.error("Webhook: createBooking returned null — check Appwrite permissions");
         }
+      } catch (bookingError) {
+        logger.error("Webhook: failed to create booking:", bookingError);
+        // Return 500 so Stripe retries delivery (up to 3 days / 7 attempts)
+        return new Response("Booking creation failed", { status: 500 });
       }
     }
 
-    // Handle payment_intent.succeeded
     if (event.type === "payment_intent.succeeded") {
-      const paymentIntent = event.data.object as any;
-      logger.log("Payment succeeded");
+      logger.log("Webhook: payment_intent.succeeded — no action required (handled via checkout.session.completed)");
     }
 
     return new Response("OK", { status: 200 });
-    
+
   } catch (error: any) {
     logger.error("Webhook handler error:", error);
     return new Response(`Webhook Error: ${error.message}`, { status: 400 });

@@ -32,8 +32,11 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
 }
 
 import { loadStripe } from '@stripe/stripe-js';
+import { getUser } from '~/appwrite/auth';
+import { useState } from 'react';
 
 const TripDetail = ({ loaderData }: Route.ComponentProps) => {
+    const [isBooking, setIsBooking] = useState(false);
     const imageUrls = loaderData?.trip?.imageUrls || [];
     const tripData = parseTripData(loaderData?.trip?.tripDetails);
 
@@ -45,37 +48,59 @@ const TripDetail = ({ loaderData }: Route.ComponentProps) => {
     const allTrips = loaderData.allTrips as Trip[] | [];
 
     const handleBooking = async () => {
-        // ... same booking logic
-        const stripe = await loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+        if (isBooking) return;
 
-        if (!stripe) {
-            logger.error("Stripe.js failed to load");
-            return;
-        }
-        logger.log("Booking price sent to backend");
+        setIsBooking(true);
+        try {
+            const stripe = await loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
-        const response = await fetch('/api/checkout', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                name,
-                description,
-                images: imageUrls,
-                price: estimatedPrice?.replace(/\$/g, "") || "0",
-                tripId: loaderData?.trip?.$id,
-            }),
-        });
+            if (!stripe) {
+                logger.error("Stripe.js failed to load");
+                return;
+            }
 
-        const session = await response.json();
+            // Resolve the authenticated user so we can embed userId in Stripe metadata.
+            // The webhook uses it to create the booking server-side, making the
+            // success-page redirect a non-critical fallback rather than the sole path.
+            const user = await getUser();
+            if (!user) {
+                logger.error("Cannot initiate checkout: user not authenticated");
+                return;
+            }
 
-        const result = await stripe.redirectToCheckout({
-            sessionId: session.sessionId,
-        });
+            logger.log("Booking price sent to backend");
 
-        if (result.error) {
-            logger.error(result.error.message);
+            const response = await fetch('/api/checkout', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    name,
+                    description,
+                    images: imageUrls,
+                    price: estimatedPrice?.replace(/\$/g, "") || "0",
+                    tripId: loaderData?.trip?.$id,
+                    userId: user.$id,   // embedded in Stripe session metadata
+                }),
+            });
+
+            const session = await response.json();
+
+            if (session.error) {
+                logger.error("Checkout session creation failed:", session.error);
+                return;
+            }
+
+            const result = await stripe.redirectToCheckout({
+                sessionId: session.sessionId,
+            });
+
+            if (result.error) {
+                logger.error(result.error.message);
+            }
+        } finally {
+            setIsBooking(false);
         }
     };
 
@@ -198,9 +223,11 @@ const TripDetail = ({ loaderData }: Route.ComponentProps) => {
                                 <p className="text-sm text-gray-500">per person</p>
                                 <button
                                     onClick={handleBooking}
-                                    className="mt-6 w-full px-8 py-4 rounded-xl bg-blue-600 text-white text-lg font-semibold shadow-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-blue-300"
+                                    disabled={isBooking}
+                                    aria-busy={isBooking}
+                                    className="mt-6 w-full px-8 py-4 rounded-xl bg-blue-600 text-white text-lg font-semibold shadow-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-70"
                                 >
-                                    Book This Trip
+                                    {isBooking ? 'Processing...' : 'Book This Trip'}
                                 </button>
                                 <p className="mt-4 text-xs text-center text-gray-400">Secure your spot now!</p>
                             </div>
