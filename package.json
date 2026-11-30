@@ -29,6 +29,7 @@
     "framer-motion": "^12.23.16",
     "isbot": "^5.1.17",
     "leaflet": "^1.9.4",
+    "node-appwrite": "^32.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-globe.gl": "^2.36.0",

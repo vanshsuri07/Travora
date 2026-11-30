@@ -1,4 +1,4 @@
-import {appwriteConfig, database} from "~/appwrite/client";
+import {account, appwriteConfig, database} from "~/appwrite/client";
 import {ID, Query} from "appwrite";
 import { logger } from "~/lib/logger";
 
@@ -123,29 +123,26 @@ export const getTripById = async (tripId: string) => {
 
 export const updateUserWishlist = async (userId: string, wishlist: string[]) => {
     try {
-        // First, get the user document to find the document ID
-        const user = await database.listDocuments(
-            appwriteConfig.databaseId,
-            appwriteConfig.userCollectionId,
-            [Query.equal("accountId", userId)]
-        );
+        // Securely create a short-lived Appwrite JWT from the client session
+        const { jwt } = await account.createJWT();
 
-        if (user.documents.length === 0) {
-            throw new Error("User not found");
+        // Forward to our secure server-side endpoint which updates wishlist via Server SDK
+        const response = await fetch('/api/update-wishlist', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Appwrite-JWT': jwt,
+            },
+            body: JSON.stringify({ wishlist }),
+        });
+
+        if (!response.ok) {
+            const errorResult = await response.json().catch(() => ({}));
+            throw new Error(errorResult.error || `HTTP error ${response.status}`);
         }
 
-        const documentId = user.documents[0].$id;
-
-        // Now, update the user document with the new wishlist
-        const updatedUser = await database.updateDocument(
-            appwriteConfig.databaseId,
-            appwriteConfig.userCollectionId,
-            documentId,
-            {
-                wishlist: wishlist,
-            }
-        );
-        return updatedUser;
+        const result = await response.json();
+        return result;
     } catch (error) {
         logger.error('Error updating wishlist:', error);
         return null;

@@ -7,24 +7,24 @@ import { logger } from "~/lib/logger";
 export default function AuthCallback() {
   const navigate = useNavigate();
   const [status, setStatus] = useState("Processing...");
-  const hasRun=useRef(false);
+  const hasRun = useRef(false);
   useEffect(() => {
     const handleAuth = async () => {
       try {
         // Check if we have OAuth parameters in the URL
         const urlParams = new URLSearchParams(window.location.search);
-        const userId = urlParams.get('userId');
-        const secret = urlParams.get('secret');
-        
+        const userId = urlParams.get("userId");
+        const secret = urlParams.get("secret");
+
         logger.log("OAuth params received");
-       // Remove OAuth credentials from the visible URL and browser history
-      window.history.replaceState({}, document.title, "/auth-callback");
+        // Remove OAuth credentials from the visible URL and browser history
+        window.history.replaceState({}, document.title, "/auth-callback");
         // If we have userId and secret, create the session
         if (userId && secret) {
           setStatus("Creating session...");
           await account.createSession(userId, secret);
           logger.log("Session created from OAuth params");
-          
+
           // // Wait for session to settle
           // await new Promise(resolve => setTimeout(resolve, 500));
         } else {
@@ -32,13 +32,13 @@ export default function AuthCallback() {
           // setStatus("Waiting for authentication...");
           // await new Promise(resolve => setTimeout(resolve, 2000));
         }
-        
+
         // Try to get the authenticated user with retries
         setStatus("Verifying user...");
         let user = null;
         let attempts = 0;
         const maxAttempts = 5;
-        
+
         while (!user && attempts < maxAttempts) {
           attempts++;
           try {
@@ -47,13 +47,15 @@ export default function AuthCallback() {
           } catch (e: any) {
             logger.log(`Authentication attempt ${attempts}/${maxAttempts}`);
             if (attempts < maxAttempts) {
-              await new Promise(resolve => setTimeout(resolve, 1000));
+              await new Promise((resolve) => setTimeout(resolve, 1000));
             } else {
-              throw new Error("Session creation failed. Please check browser cookies are enabled.");
+              throw new Error(
+                "Session creation failed. Please check browser cookies are enabled.",
+              );
             }
           }
         }
-        
+
         if (!user) {
           throw new Error("Failed to authenticate user");
         }
@@ -63,7 +65,7 @@ export default function AuthCallback() {
         const { documents } = await database.listDocuments(
           appwriteConfig.databaseId,
           appwriteConfig.userCollectionId,
-          [Query.equal("accountId", user.$id)]
+          [Query.equal("accountId", user.$id)],
         );
 
         let userDoc;
@@ -71,7 +73,7 @@ export default function AuthCallback() {
           logger.log("Creating user profile");
           const { storeUserData } = await import("~/appwrite/auth");
           userDoc = await storeUserData();
-          
+
           if (!userDoc) {
             logger.error("Failed to create user data");
             navigate("/sign-in?auth_failed=true");
@@ -82,7 +84,7 @@ export default function AuthCallback() {
         }
 
         // Check role
-        const role = userDoc.status || user.prefs?.role || "user";
+        const role = userDoc.status || "user";
         logger.log("Redirecting to dashboard");
 
         // Redirect based on role
@@ -91,14 +93,13 @@ export default function AuthCallback() {
         } else {
           navigate("/user");
         }
-        
       } catch (err: any) {
         logger.error("Auth callback failed:", err);
         navigate(`/sign-in?auth_failed=true`);
       }
     };
-   if(hasRun.current) return;
-   hasRun.current = true;
+    if (hasRun.current) return;
+    hasRun.current = true;
     handleAuth();
   }, [navigate]);
 
@@ -108,7 +109,7 @@ export default function AuthCallback() {
         <div className="relative">
           <div className="w-12 h-12 border-4 border-indigo-300 border-t-indigo-600 rounded-full animate-spin"></div>
         </div>
-        
+
         <h2 className="text-lg font-semibold text-gray-800">{status}</h2>
         <p className="text-sm text-gray-500 text-center">
           Please wait while we complete your login.

@@ -3,12 +3,13 @@ import {Account, Client, Databases, Storage} from "appwrite";
 
 // Helper to get env vars that work both client and server side
 const getEnv = (key: string) => {
-    // Browser/client-side
-    if (typeof import.meta !== 'undefined' && import.meta.env) {
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key] !== undefined) {
         return import.meta.env[key];
     }
-    // Server-side (Node.js)
-    return process.env[key];
+    if (typeof process !== 'undefined' && process.env) {
+        return process.env[key];
+    }
+    return undefined;
 };
 
 export const appwriteConfig = {
