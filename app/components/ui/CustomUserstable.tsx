@@ -46,19 +46,19 @@ const CustomUsersTable = ({ users }: CustomTableProps) => {
               <span className="text-sm text-gray-700">{user.joinedAt}</span>
             </div>
 
-            {/* Status Column */}
+            {/* Role Column */}
             <div className="flex items-center">
               <div className={cn(
                 'status-column inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium',
-                user.status === 'user' 
-                  ? 'bg-success-50 text-success-700' 
-                  : 'bg-light-300 text-gray-500'
+                user.status === 'admin'
+                  ? 'bg-purple-100 text-purple-700'
+                  : 'bg-success-50 text-success-700'
               )}>
                 <div className={cn(
                   'size-1.5 rounded-full',
-                  user.status === 'user' ? 'bg-success-500' : 'bg-gray-500'
+                  user.status === 'admin' ? 'bg-purple-500' : 'bg-success-500'
                 )} />
-                <span className="font-inter">{user.status}</span>
+                <span className="font-inter capitalize">{user.status === 'admin' ? 'Admin' : 'User'}</span>
               </div>
             </div>
           </div>

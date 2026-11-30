@@ -124,8 +124,8 @@ export const handleOAuthCallback = async () => {
       return redirect("/sign-in");
     }
 
-    // Check role (from userData or prefs)
-    const role = userData.role || user.prefs?.role || "user";
+    // Determine role from the status field stored in the DB document
+    const role = (userData as any).status || "user";
 
     logger.log("User role detected");
 
