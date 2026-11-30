@@ -271,11 +271,15 @@ const CreateTrip = ({ loaderData }: Route.ComponentProps ) => {
            setLoading(false)
            return;
        }
+       const { jwt } = await account.createJWT();
 
         try {
             const response = await fetch('/api/create-trip', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${jwt}`,
+                },
                 body: JSON.stringify({
                     country: formData.country,
                     numberOfDays: formData.duration,

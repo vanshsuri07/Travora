@@ -2,11 +2,45 @@ import { type ActionFunctionArgs, data } from "react-router";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { parseMarkdownToJson, parseTripData } from "~/lib/utlis";
 import { appwriteConfig, database } from "~/appwrite/client";
-import { ID } from "appwrite";
 import { logger } from "~/lib/logger";
+import { Client, Account, ID } from "appwrite";   // add Client, Account
 
+const getVerifiedUser = async (request: Request) => {
+  const jwt = request.headers.get("Authorization")?.replace("Bearer ", "");
+  if (!jwt) return null;
+  try {
+    const client = new Client()
+      .setEndpoint(appwriteConfig.endpointUrl)
+      .setProject(appwriteConfig.projectId)
+      .setJWT(jwt);
+    return await new Account(client).get();
+  } catch {
+    return null; // invalid or expired token
+  }
+};
+
+const hits = new Map<string, number[]>();
+
+const isRateLimited = (id: string, max = 5, windowMs = 60 * 60 * 1000) => {
+  const now = Date.now();
+  const recent = (hits.get(id) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) return true;
+  recent.push(now);
+  hits.set(id, recent);
+  return false;
+};
 
 export const action = async ({ request }: ActionFunctionArgs) => {
+  const user = await getVerifiedUser(request);
+  if (!user) {
+    return data({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = user.$id;
+
+  if (isRateLimited(userId)) {
+    return data({ error: "Too many requests, try again later" }, { status: 429 });
+  }
+
   const {
     country,
     numberOfDays,
@@ -14,8 +48,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     interests,
     budget,
     groupType,
-    userId,
   } = await request.json();
+
+  const days = Number(numberOfDays);
+  if (!Number.isInteger(days) || days < 1 || days > 14) {
+    return data({ error: "Invalid number of days" }, { status: 400 });
+  }
+  if (!country || typeof country !== "string" || country.trim().length === 0 || country.length > 60) {
+    return data({ error: "Invalid country" }, { status: 400 });
+  }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
   const unsplashApiKey = process.env.UNSPLASH_ACCESS_KEY!;
