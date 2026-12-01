@@ -394,6 +394,8 @@ const CreateTrip = ({ loaderData }: Route.ComponentProps) => {
               id="duration"
               name="duration"
               type="number"
+              min={1}
+              max={10}
               placeholder="Enter a number of days"
               className="w-full bg-white/10 backdrop-blur-md border border-white/20 rounded-xl px-4 py-3 text-white placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-400/50 transition-all"
               onChange={(e) => handleChange("duration", Number(e.target.value))}

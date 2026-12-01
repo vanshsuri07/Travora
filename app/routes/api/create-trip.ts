@@ -1,9 +1,9 @@
 import { type ActionFunctionArgs, data } from "react-router";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { parseMarkdownToJson, parseTripData } from "~/lib/utlis";
-import { appwriteConfig, database } from "~/appwrite/client";
+import { appwriteConfig } from "~/appwrite/client";
 import { logger } from "~/lib/logger";
-import { Client, Account, ID } from "appwrite";   // add Client, Account
+import { Client, Account, Databases, ID } from "appwrite";
 
 const getVerifiedUser = async (request: Request) => {
   const jwt = request.headers.get("Authorization")?.replace("Bearer ", "");
@@ -13,7 +13,8 @@ const getVerifiedUser = async (request: Request) => {
       .setEndpoint(appwriteConfig.endpointUrl)
       .setProject(appwriteConfig.projectId)
       .setJWT(jwt);
-    return await new Account(client).get();
+    const user = await new Account(client).get();
+    return { user, userDatabase: new Databases(client) };
   } catch {
     return null; // invalid or expired token
   }
@@ -31,10 +32,11 @@ const isRateLimited = (id: string, max = 5, windowMs = 60 * 60 * 1000) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const user = await getVerifiedUser(request);
-  if (!user) {
+  const auth = await getVerifiedUser(request);
+  if (!auth) {
     return data({ error: "Unauthorized" }, { status: 401 });
   }
+  const { user, userDatabase } = auth;
   const userId = user.$id;
 
   if (isRateLimited(userId)) {
@@ -126,7 +128,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       .map((result: any) => result.urls?.regular || null) ?? [];
 
 
-    const result = await database.createDocument(
+    const result = await userDatabase.createDocument(
       appwriteConfig.databaseId,
       appwriteConfig.tripCollectionId,
       ID.unique(),
