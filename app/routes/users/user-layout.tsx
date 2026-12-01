@@ -5,7 +5,7 @@ import UpcomingTrips from '~/components/UpcomingTrips';
 import WelcomeSection from '~/components/Welcome';
 import Wishlist from '~/components/Wishlist';
 import RecommendedTrips from '../../components/RecommendedTrips';
-import { getUserTrips, getAllTrips, updateUserWishlist } from '~/appwrite/trips';
+import { getUserBookedTrips, getUserTrips, updateUserWishlist } from '~/appwrite/trips';
 import { getUser, type CurrentUser } from '~/appwrite/auth';
 import { parseTripData } from '~/lib/utlis';
 import { allTrips } from '~/constants';
@@ -32,6 +32,7 @@ type UserTrip = ReturnType<typeof parseTripData> & {
 
 const UserLayout = () => {
   const [userTrips, setUserTrips] = useState<UserTrip[]>([]);
+  const [generatedTrips, setGeneratedTrips] = useState<UserTrip[]>([]);
   const [user, setUser] = useState<CurrentUser | null>(null)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,23 +50,21 @@ const UserLayout = () => {
     estimatedPrice: parseFloat(trip.estimatedPrice.replace(/[^0-9.]/g, '')) || 0
   }));
 
-  // Function to fetch user's trips
+  const formatTripDocs = (docs: Array<{ $id: string; tripDetails: string; imageUrls?: string[] }>): UserTrip[] =>
+    docs.flatMap(({ $id, tripDetails, imageUrls }) => {
+      const trip = parseTripData(tripDetails);
+      return trip ? [{ ...trip, $id, id: $id, imageUrls: imageUrls ?? [] }] : [];
+    });
+
+  // Fetch trips the user has actually booked (for UpcomingTrips)
   const fetchUserTrips = async (currentUser: CurrentUser): Promise<UserTrip[]> => {
     try {
-      logger.log('Fetching trips for user');
-      
-      // Get user's trips
-      const response = await getUserTrips(currentUser.accountId, 10, 0);
-      logger.log('User trips retrieved successfully');
-      
-      const formattedTrips = response.userTrips.flatMap(({ $id, tripDetails, imageUrls }) => {
-  const trip = parseTripData(tripDetails);
-  return trip ? [{ ...trip, $id, id: $id, imageUrls: imageUrls ?? [] }] : [];
-});
-      return formattedTrips;  
-      
+      logger.log('Fetching booked trips for user');
+      const bookedDocs = await getUserBookedTrips(currentUser.$id);
+      logger.log('Booked trips retrieved successfully');
+      return formatTripDocs(bookedDocs as any);
     } catch (error) {
-      logger.error('Error fetching trips:', error);
+      logger.error('Error fetching booked trips:', error);
       throw error;
     }
   };
@@ -92,9 +91,13 @@ const UserLayout = () => {
         setWishlist(currentUser.wishlist || []);
         setAuthChecked(true);
         
-        // Fetch user trips
-        const trips = await fetchUserTrips(currentUser);
-        setUserTrips(trips);
+        // Fetch booked trips for UpcomingTrips and generated trips for Wishlist lookup
+        const [booked, generatedRes] = await Promise.all([
+          fetchUserTrips(currentUser),
+          getUserTrips(currentUser.accountId, 10, 0),
+        ]);
+        setUserTrips(booked);
+        setGeneratedTrips(formatTripDocs(generatedRes.userTrips as any));
         
       } catch (err) {
         logger.error('Error initializing user data:', err);
@@ -139,10 +142,13 @@ const UserLayout = () => {
     }
   };
 
-  const wishlistedTrips = [
-    ...userTrips,
-    ...transformedTrips,
-  ].filter(trip => wishlist.includes(trip.id));
+  const uniqueTripsForWishlist = Array.from(
+    new Map(
+      [...userTrips, ...generatedTrips, ...transformedTrips].map((trip) => [trip.id, trip])
+    ).values()
+  );
+
+  const wishlistedTrips = uniqueTripsForWishlist.filter(trip => wishlist.includes(trip.id));
 
   // Show loading while checking authentication
    if (loading) {

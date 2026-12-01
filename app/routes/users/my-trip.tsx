@@ -4,8 +4,8 @@ import { parseTripData } from '~/lib/utlis'; // Assuming you have this utility
 import  TripCard  from "../../components/TripCard"; // Header is no longer needed here
 import { motion, AnimatePresence } from 'framer-motion';
 import { logger } from '~/lib/logger';
- import { getUser } from "~/appwrite/auth";
-import { getUserTrips } from "~/appwrite/trips";   // was getUserBookedTrips
+import { getUser } from "~/appwrite/auth";
+import { getUserBookedTrips } from "~/appwrite/trips";
 // --- UI ENHANCEMENT: Skeleton Loader Component ---
 const TripCardSkeleton = () => (
     <div className="bg-white rounded-xl shadow-md overflow-hidden animate-pulse">
@@ -38,17 +38,24 @@ useEffect(() => {
       const user = await getUser();
       if (!user) return; // finally still runs
 
-      const { userTrips } = await getUserTrips(user.accountId);
+      const trips = await getUserBookedTrips(user.$id);
 
-const formatted = userTrips.map((trip) => ({
-  id: trip.$id,
-  ...parseTripData(trip.tripDetails),
-  imageUrls: trip.imageUrls ?? [],
-}));
+      const formatted = trips.flatMap((trip) => {
+        const parsed = parseTripData(trip.tripDetails);
+        return parsed
+          ? [
+              {
+                ...parsed,
+                id: trip.$id,
+                imageUrls: trip.imageUrls ?? [],
+              },
+            ]
+          : [];
+      });
 
-setBookedTrips(formatted);
+      setBookedTrips(formatted);
     } catch (error) {
-      logger.error("Error fetching user trips:", error);
+      logger.error("Error fetching booked trips:", error);
     } finally {
       setLoading(false);
     }
@@ -59,7 +66,7 @@ setBookedTrips(formatted);
 
     const descriptionText = loading 
         ? "Searching for your adventures..."
-        : `You have ${bookedTrips.length} wonderful itineraries generated.`;
+        : `You have ${bookedTrips.length} wonderful ${bookedTrips.length === 1 ? "trip" : "trips"} booked.`;
 
     // --- ENHANCED Loading State UI ---
     if (loading) {
@@ -126,7 +133,7 @@ setBookedTrips(formatted);
                         >
                             <img src="/assets/images/adventure.png" alt="A suitcase and a globe" className="mx-auto h-32 w-32 mb-6" />
                             <h2 className="text-3xl font-bold text-gray-800">Your Adventure Awaits!</h2>
-                            <p className="mt-3 text-lg text-gray-500 max-w-md mx-auto">It looks like your passport is ready for a new stamp. Let's find your next destination.</p>
+                            <p className="mt-3 text-lg text-gray-500 max-w-md mx-auto">You haven&apos;t booked any trips yet. Generate or explore a trip and book your next destination!</p>
                             <Link to="/user/trip">
                                 <button className="mt-8 px-8 py-3 bg-blue-600 text-white font-semibold rounded-full shadow-lg hover:bg-blue-700 transition-all duration-300 transform hover:scale-105">
                                     Explore Trips

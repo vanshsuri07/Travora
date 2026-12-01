@@ -89,9 +89,20 @@ const scroll = (direction: "left" | "right") => {
   // --- Improved Empty State ---
   if (!loading && (!trips || trips.length === 0)) {
     return (
-        <section className="py-16">
-            {/* ... Your awesome actionable empty state JSX ... */}
-        </section>
+      <section className="py-16 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <h2 className="text-2xl font-bold text-gray-800 mb-3">No Upcoming Trips Yet</h2>
+          <p className="text-gray-600 max-w-md mx-auto mb-6">
+            Once you book a trip, your confirmed adventures will appear here.
+          </p>
+          <Link
+            to="/user/trip"
+            className="inline-block px-6 py-2.5 bg-blue-600 text-white font-semibold rounded-full shadow hover:bg-blue-700 transition-colors"
+          >
+            Plan a Trip
+          </Link>
+        </div>
+      </section>
     );
   }
 
